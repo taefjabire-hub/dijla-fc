@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B1F3A">
+<title>دجلة FC</title>
+<style>
+:root{--navy:#0B1F3A;--navy2:#13305A;--gold:#D4AF37;--white:#fff;--muted:#9fb0c8}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:var(--navy);color:var(--white);padding-bottom:72px}
+header{background:var(--navy2);padding:14px 16px;text-align:center;border-bottom:2px solid var(--gold);position:sticky;top:0;z-index:5}
+header h1{font-size:20px;color:var(--gold)}
+header small{color:var(--muted);font-size:12px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:12px 12px 4px}
+.chip{flex:none;padding:8px 14px;border-radius:20px;background:var(--navy2);color:var(--white);border:1px solid transparent;font-size:14px}
+.chip.on{background:var(--gold);color:var(--navy);font-weight:700}
+main{padding:8px 12px}
+.card{background:var(--navy2);border-radius:12px;padding:10px;margin:8px 0}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{color:var(--gold);font-weight:600;padding:6px 4px;text-align:center}
+td{padding:8px 4px;text-align:center;border-top:1px solid rgba(255,255,255,.08)}
+td.t{text-align:right;display:flex;align-items:center;gap:8px}
+td.t span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px}
+img.c{width:22px;height:22px;object-fit:contain}
+td.p{color:var(--gold);font-weight:700}
+.m{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.m .tm{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:13px;text-align:center}
+.m .tm img{width:34px;height:34px;object-fit:contain}
+.m .sc{min-width:70px;text-align:center;font-size:20px;font-weight:700;color:var(--gold)}
+.m .sc small{display:block;font-size:11px;color:var(--muted);font-weight:400}
+.live{color:#ff5a5a!important}
+.lg{color:var(--muted);font-size:12px;margin:12px 4px 0}
+.msg{text-align:center;color:var(--muted);padding:30px 10px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--navy2);border-top:2px solid var(--gold);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;padding:14px;background:none;border:0;color:var(--muted);font-size:15px}
+nav button.on{color:var(--gold);font-weight:700}
+</style>
+</head>
+<body>
+<header><h1>دجلة FC</h1><small>عالم كرة القدم بين يديك</small></header>
+<div class="chips" id="chips"></div>
+<main id="main"><div class="msg">جاري التحميل...</div></main>
+<nav>
+<button id="tabM" class="on">المباريات</button>
+<button id="tabS">الترتيب</button>
+</nav>
+<script>
+const LEAGUES=[["PL","الدوري الإنجليزي"],["PD","الدوري الإسباني"],["SA","الدوري الإيطالي"],["BL1","الدوري الألماني"],["FL1","الدوري الفرنسي"],["CL","دوري الأبطال"]];
+let tab="M",lg="PL";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function chips(){
+  $("chips").innerHTML=tab==="S"?LEAGUES.map(l=>`<button class="chip ${l[0]===lg?"on":""}" data-c="${l[0]}">${l[1]}</button>`).join(""):"";
+  $("chips").querySelectorAll(".chip").forEach(b=>b.onclick=()=>{lg=b.dataset.c;render()});
+}
+async function load(f){
+  const r=await fetch("data/"+f+".json?t="+Date.now());
+  if(!r.ok)throw 0;
+  return r.json();
+}
+async function matches(){
+  const d=await load("matches");
+  const list=d.matches||[];
+  if(!list.length)return '<div class="msg">لا توجد مباريات اليوم</div>';
+  let last="",h="";
+  list.forEach(m=>{
+    const cn=m.competition&&m.competition.name||"";
+    if(cn!==last){h+=`<div class="lg">${esc(cn)}</div>`;last=cn}
+    const st=m.status,ft=m.score&&m.score.fullTime||{};
+    const live=st==="IN_PLAY"||st==="PAUSED";
+    let mid;
+    if(st==="FINISHED"||live){
+      mid=`<div class="sc ${live?"live":""}">${ft.home??0} - ${ft.away??0}<small>${live?"مباشر":"انتهت"}</small></div>`;
+    }else{
+      const t=new Date(m.utcDate).toLocaleTimeString("ar",{hour:"2-digit",minute:"2-digit"});
+      mid=`<div class="sc">${t}<small>لم تبدأ</small></div>`;
+    }
+    h+=`<div class="card m">
+      <div class="tm"><img src="${esc(m.homeTeam.crest)}" alt=""><span>${esc(m.homeTeam.shortName||m.homeTeam.name)}</span></div>
+      ${mid}
+      <div class="tm"><img src="${esc(m.awayTeam.crest)}" alt=""><span>${esc(m.awayTeam.shortName||m.awayTeam.name)}</span></div>
+    </div>`;
+  });
+  return h;
+}
+async function standings(){
+  const d=await load("standings_"+lg);
+  const all=(d.standings||[]).filter(s=>s.type==="TOTAL");
+  if(!all.length)return '<div class="msg">لا توجد بيانات</div>';
+  return all.map(s=>{
+    const g=all.length>1?`<div class="lg">${esc((s.group||"").replace("_"," "))}</div>`:"";
+    const rows=s.table.map(r=>`<tr>
+      <td>${r.position}</td>
+      <td class="t"><img class="c" src="${esc(r.team.crest)}" alt=""><span>${esc(r.team.shortName||r.team.name)}</span></td>
+      <td>${r.playedGames}</td><td>${r.goalDifference}</td><td class="p">${r.points}</td></tr>`).join("");
+    return g+`<div class="card"><table><tr><th>#</th><th style="text-align:right">الفريق</th><th>لعب</th><th>فارق</th><th>نقاط</th></tr>${rows}</table></div>`;
+  }).join("");
+}
+async function render(){
+  chips();
+  $("main").innerHTML='<div class="msg">جاري التحميل...</div>';
+  try{$("main").innerHTML=tab==="M"?await matches():await standings()}
+  catch(e){$("main").innerHTML='<div class="msg">تعذر تحميل البيانات</div>'}
+}
+function setTab(t){
+  tab=t;
+  $("tabM").classList.toggle("on",t==="M");
+  $("tabS").classList.toggle("on",t==="S");
+  render();
+}
+$("tabM").onclick=()=>setTab("M");
+$("tabS").onclick=()=>setTab("S");
+render();
+</script>
+</body>
+</html>
